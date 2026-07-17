@@ -40,7 +40,7 @@ describe('getVehicleKeyForPax', () => {
 
     it('pax above MAX_PAX clamps to the top tier (coach_33), never $0', () => {
         // Defensive — the form clamps input to MAX_PAX = 25, but a direct
-        // API caller or a hydrated legacy quote with pax_count > 25 might
+        // API caller or a hydrated legacy quote with a stored pax count > 25 might
         // arrive here. Returning coach_33 keeps the function total and
         // prevents the silent-$0-transport failure that an empty fallback
         // would cause.

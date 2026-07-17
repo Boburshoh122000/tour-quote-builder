@@ -73,8 +73,8 @@ export type HotelCategory = 'STANDARD' | 'SUPERIOR' | 'LUXURY';
  * — the contract-rate auto-pull always wrote the same DBL value to all
  * three buckets, and operators almost never edited the non-active
  * buckets. The shape is now flat. The legacy 3-bucket shape is still
- * tolerated on the persistence side: hydrateHotelItem (in
- * the caller's hydration layer) normalises to flat using the active category,
+ * tolerated on the persistence side: the host app's hydration layer
+ * normalises legacy entries to flat using the active category,
  * and the engine's Zod schema accepts either shape and transforms to
  * flat. The form math sees only flat.
  */

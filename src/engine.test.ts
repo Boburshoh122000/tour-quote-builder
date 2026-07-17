@@ -362,14 +362,14 @@ describe('QuoteEngineInputsSchema', () => {
 // NET or FINAL output for pax 1-13 on any pre-existing quote shape.
 //
 // This block locks expected values for 10 hand-crafted fixtures covering
-// the shape catalogue from the pre-merge verification plan:
+// the historical shape catalogue:
 //
 //   1.  minimal — single DAILY transport leg, no partner, no additionalItems
 //   2.  multi-leg transport
 //   3.  additionalCost percentage-style (perPax: true — see comment)
 //   4.  additionalCost flat (perPax: false)
 //   5.  partner quote with prices length 13 (legacy stored shape)
-//   6.  partner quote with prices length 35 (post-PR shape)
+//   6.  partner quote with prices length 35 (35-pax-era shape)
 //   7.  partner + additionalCosts combined
 //   8.  legacy payload missing coach_33 / coach_55 fields entirely
 //   9.  currency-independence (engine has no currency input)
@@ -381,7 +381,7 @@ describe('QuoteEngineInputsSchema', () => {
 // change drifts any row 1-13 by even 1 unit on any fixture, that change
 // is wrong and the engine math has regressed. Rows 14-35 are spot-checked
 // for shape (finite, non-negative) but not byte-locked, since they're
-// newly populated by this PR with no historical baseline.
+// newly introduced with no historical baseline.
 //
 // ════════════════════════════════════════════════════════════════════════
 
@@ -570,12 +570,12 @@ describe('regression: rows 1-13 byte-identical guarantee', () => {
     });
 
     // ── Fixture 3: additionalCost perPax: true ──────────────────────────
-    // The original spec mentioned a "percentage type" for additionalCost.
+    // An earlier design sketch had a "percentage type" for additionalCost.
     // The schema has no percentage type;
     // additionalItems are { amount: number, perPax: boolean }. The closest
     // analog to a per-person/percentage-style contribution is perPax: true,
     // where the amount is added to every person's NET regardless of group
-    // size. Mapping perPax:true → "percentage-style" per the spec intent.
+    // size. Mapping perPax:true → "percentage-style" matches that intent.
     it('fixture 3 — additionalCost perPax: true (percentage-style per spec)', () => {
         const inputs: QuoteEngineInputs = {
             ...baseEmpty,
@@ -835,8 +835,8 @@ describe('regression: rows 1-13 byte-identical guarantee', () => {
         }
     });
 
-    // ── Fixture 6: partner quote, prices length 35 (post-PR) ────────────
-    it('fixture 6 — partner quote with prices length 35 (post-PR shape)', () => {
+    // ── Fixture 6: partner quote, prices length 35 (35-pax era) ────────────
+    it('fixture 6 — partner quote with prices length 35 (35-pax-era shape)', () => {
         const inputs: QuoteEngineInputs = {
             ...baseEmpty,
             partnerQuotes: [
@@ -922,7 +922,7 @@ describe('regression: rows 1-13 byte-identical guarantee', () => {
           ]
         `);
         // Pax 14-25 populated (non-zero from partner pricing). The
-        // post-PR length-35 partner array still indexes by pax-1, so
+        // the 35-pax-era length-35 partner array still indexes by pax-1, so
         // entries 14..25 are read; entries 26..35 are no longer
         // computed (cap drop to MAX_PAX = 25).
         for (let i = 13; i < 25; i++) {
@@ -1125,7 +1125,7 @@ describe('regression: rows 1-13 byte-identical guarantee', () => {
 
     // ── Fixture 9: currency-independence ────────────────────────────────
     // QuoteEngineInputs has no `currency` field — currency is metadata at
-    // the Quote model level, applied only at render time. The engine
+    // the host app's quote record level, applied only at render time. The engine
     // computes raw numbers; the same input must produce the same output
     // regardless of which currency the caller plans to render in. This
     // fixture is a documentation entry that asserts the engine's
@@ -1476,7 +1476,7 @@ describe('recomputeQuoteResults — twin-share flat hotel pricing', () => {
     });
 
     it('legacy payload without oddPaxRoomingPolicy parses cleanly and computes twin-share flat', () => {
-        // Pre-toggle quotes stored generated_from_json without the
+        // Pre-toggle quotes stored their inputs JSON without the
         // field. The schema's default fills it in (then the math
         // ignores it). Output is the twin-share flat curve regardless.
         const legacyInputs = {

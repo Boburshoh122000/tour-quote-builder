@@ -443,7 +443,7 @@ describe('form-math — parity with engine for regression fixtures', () => {
             },
         },
         {
-            name: 'partner prices length 35 (post-PR)',
+            name: 'partner prices length 35 (35-pax era)',
             inputs: {
                 ...baseEmpty,
                 partnerQuotes: [{
@@ -496,7 +496,7 @@ describe('form-math — parity with engine for regression fixtures', () => {
 
 // ── hasAllZeroTierForPax ────────────────────────────────────────────────────
 //
-// Mirrors the "3 stans 3 Standard" production quote (Phase 2a) — Sedan and
+// Mirrors a realistic multi-country quote — Sedan and
 // Minivan filled, every other tier at 0. The engine reads exactly one tier
 // per pax with no fallback, so:
 //   pax 1-2   → sedan    → non-zero
@@ -508,7 +508,7 @@ describe('form-math — parity with engine for regression fixtures', () => {
 // The pre-2026-05 coach_55 tier (pax 26-35) was retired in the cap drop.
 
 describe('hasAllZeroTierForPax', () => {
-    // Reproduces the production fixture's leg shape (one TRANSFER and one
+    // Reproduces that fixture's leg shape (one TRANSFER and one
     // DAILY, only Sedan and Minivan priced).
     const stansLikeLegs: QuoteFormTransportLeg[] = [
         {

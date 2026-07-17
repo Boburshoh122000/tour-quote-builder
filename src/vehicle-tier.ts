@@ -48,7 +48,7 @@ export const MAX_PAX = 25;
  * `getVehicleLabelForKey` / this catalogue), so the mismatch is invisible
  * in the product — it is only confusing when reading raw quote JSON. The
  * keys are STABLE STORAGE IDENTIFIERS embedded in every saved quote's
- * `generated_from_json.transportLegs[]`; renaming them would rewrite the
+ * persisted `transportLegs[]` JSON; renaming them would rewrite the
  * meaning of persisted financial snapshots (and `minibus`→`sprinter`,
  * `bus`→`minibus` even collides on the `minibus` token), so it must never
  * be done as a casual rename. Always go label-first in code: derive the
@@ -143,7 +143,7 @@ export function getActiveVehicleKeysForRange(
  *
  * Returns coach_33 for any pax above 25 (treated as the open-top bucket).
  * The calculator caps input at MAX_PAX so this only fires for legacy
- * quotes hydrated with a pre-cap pax_count or direct API callers.
+ * quotes hydrated with a pre-cap stored pax count or direct API callers.
  */
 export function getVehicleKeyForPax(pax: number): VehicleKey {
     if (pax <= 2) return 'sedan';

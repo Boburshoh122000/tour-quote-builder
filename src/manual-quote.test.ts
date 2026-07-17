@@ -67,7 +67,7 @@ describe('computeManualQuoteTotals', () => {
     it('covers pax beyond MAX_PAX (a manual quote is engine-independent) and caps a pathological range', () => {
         // A large-group tour (pax > MAX_PAX) still gets a row at its own pax — a
         // manual quote is a flat typed price, not bound by the calculator's
-        // vehicle-tier MAX_PAX — so extractQuotedFigures can resolve "Quoted".
+        // vehicle-tier MAX_PAX — so consumers can read a row at the group's own pax.
         const rows = computeManualQuoteTotals(inputs(), 40);
         expect(rows).toHaveLength(40);
         expect(rows[rows.length - 1].pax).toBe(40);
