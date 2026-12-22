@@ -21,7 +21,8 @@
  */
 
 import { z } from 'zod';
-import Decimal from 'decimal.js';
+import { Decimal } from './decimal.js';
+import { snapDecimalPlaces } from './rounding.js';
 import { getVehicleKeyForPax, MAX_PAX } from './vehicle-tier.js';
 
 const ZERO = new Decimal(0);
@@ -58,6 +59,13 @@ const HotelInputFlat = z.object({
 
 const HotelInputLegacy = z.object({
     nights: z.number().int().gte(0).max(365),
+    // A row can carry both shapes. When it does, the flat price wins in the
+    // transform below, so it must be validated here too: without these two
+    // fields an invalid flat price (negative, NaN, a string) fails the flat
+    // branch, passes this one untouched via .passthrough(), and reaches the math.
+    // Null counts as missing, because stored JSON has no undefined.
+    pricePerRoom: z.number().finite().gte(0).nullish(),
+    singleSupplement: z.number().finite().gte(0).nullish(),
     prices: z.object({
         STANDARD: HotelPriceTier,
         SUPERIOR: HotelPriceTier,
@@ -66,6 +74,13 @@ const HotelInputLegacy = z.object({
 }).passthrough();
 
 const HotelInput = z.union([HotelInputFlat, HotelInputLegacy]); // form attaches additional UI-only fields (id, city, name)
+
+/** True for a row that only parsed as legacy: its flat price or supplement is missing. */
+function isLegacyHotel(
+    h: z.infer<typeof HotelInput>,
+): h is z.infer<typeof HotelInputLegacy> {
+    return h.pricePerRoom == null || h.singleSupplement == null;
+}
 
 const TransportLegInput = z.object({
     type: z.enum(['DAILY', 'TRANSFER']),
@@ -158,8 +173,15 @@ export const QuoteEngineInputsSchema = z.object({
     // Legacy 2026-04 quotes hit this branch; new quotes hit the
     // identity branch. The transform is idempotent.
     const normalisedHotels = data.hotels.map((h) => {
-        if ('pricePerRoom' in h) return h;
+        if (!isLegacyHotel(h)) return h;
         const bucket = h.prices[data.hotelCategory];
+        if (h.pricePerRoom != null) {
+            return {
+                ...h,
+                pricePerRoom: h.pricePerRoom,
+                singleSupplement: h.singleSupplement ?? bucket.singleSupplement,
+            };
+        }
         const { prices: _prices, ...rest } = h;
         return {
             ...rest,
@@ -199,6 +221,18 @@ function applyMarginAndTaxDecimal(
         : netCost.div(ONE.minus(margin.div(HUNDRED)));
 
     return withMargin.mul(ONE.plus(tax.div(HUNDRED)));
+}
+
+/**
+ * Round to whole units, HALF_UP, after snapping division dust. The snap width
+ * comes from `rounding.ts`, which the form-side math shares: that is what keeps
+ * the on-screen price and the persisted price identical.
+ */
+function roundHalfUp(value: Decimal): number {
+    return value
+        .toDecimalPlaces(snapDecimalPlaces(value.toNumber()), Decimal.ROUND_HALF_UP)
+        .toDecimalPlaces(0, Decimal.ROUND_HALF_UP)
+        .toNumber();
 }
 
 function calculatePerPersonDecimal(
@@ -383,24 +417,8 @@ export function recomputeQuoteResults(
 
         results.push({
             pax,
-            // Each cost term is divided by pax SEPARATELY
-            // then summed, so a value that is mathematically exactly X.5 can
-            // arrive here as X.4999…9 (Decimal carries finite precision and
-            // div() of a non-terminating ratio truncates) and round DOWN —
-            // and the JS-float form lands on the other side, so the on-screen
-            // price and this persisted price disagreed by $1. Snapping to 9 dp
-            // first removes only the divide-then-sum dust (far below any
-            // realistic fractional step from 2-dp percents) so a true X.5
-            // rounds UP, and the form applies the identical 9-dp snap so the
-            // two implementations agree. See form-math.ts roundHalfUp.
-            netPerPerson: net
-                .toDecimalPlaces(9, Decimal.ROUND_HALF_UP)
-                .toDecimalPlaces(0, Decimal.ROUND_HALF_UP)
-                .toNumber(),
-            finalPerPerson: final
-                .toDecimalPlaces(9, Decimal.ROUND_HALF_UP)
-                .toDecimalPlaces(0, Decimal.ROUND_HALF_UP)
-                .toNumber(),
+            netPerPerson: roundHalfUp(net),
+            finalPerPerson: roundHalfUp(final),
         });
     }
 

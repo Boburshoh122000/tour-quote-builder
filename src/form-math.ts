@@ -19,16 +19,18 @@
  * by pax separately and only summed at the end, IEEE-754 accumulation dust
  * can push a value that is mathematically exactly X.5 to X.4999…9; a bare
  * round would then drift by $1 from the server engine's Decimal result.
- * `roundHalfUp` therefore snaps the dust to 9 dp before the integer round,
- * and the engine (`engine.ts`) applies the IDENTICAL 9-dp snap, so
- * the two agree on the .5 boundary. They produce the same rounded integer
- * for every realistic input (2-dp percents, pax ≤ 25); the form↔engine
- * parity sweep and the .5-boundary fuzz in `form-math.test.ts` guard
+ * `roundHalfUp` therefore snaps the dust before the integer round, and the
+ * engine (`engine.ts`) applies the IDENTICAL snap (`rounding.ts`), so the two
+ * agree on the .5 boundary. They produce the same rounded integer for every
+ * realistic input (2-dp percents, pax ≤ 25), from dollar-sized to
+ * rupiah-sized prices; the parity sweep and .5-boundary fuzz in
+ * `form-math.test.ts` and the magnitude fuzz in `parity-fuzz.test.ts` guard
  * this.
  */
 
 import { getVehicleKeyForPax, type VehicleKey } from './vehicle-tier.js';
 import { applyMarginAndTax } from './margin.js';
+import { snapDecimalPlaces } from './rounding.js';
 
 /**
  * Round a JS number to whole units using ROUND_HALF_UP semantics —
@@ -45,21 +47,10 @@ import { applyMarginAndTax } from './margin.js';
  * to this module; callers must use `calculateFinal` / `getNetPerPerson`.
  */
 function roundHalfUp(n: number): number {
-    // Snap IEEE-754 accumulation dust to 9 dp BEFORE the
-    // integer round. Each cost term is divided by pax separately then summed
-    // (calculatePerPerson), so a value that is mathematically exactly X.5 can
-    // arrive as X.4999999999995 and a bare `Math.floor(n + 0.5)` rounds it
-    // DOWN — while the server engine's Decimal lands on X.5 and rounds UP, so
-    // the on-screen/clipboard price disagreed with the persisted/PDF/emailed
-    // price by $1 on ~10% of quotes. The engine applies the IDENTICAL 9-dp
-    // snap (engine.ts), so both now agree and a true X.5 rounds up.
-    //
-    // 9 dp is far below any realistic fractional step (2-dp margin/tax
-    // percents bottom out around 1e-8) yet far above float dust (~1e-12 at
-    // quote magnitudes), so it removes only dust, never a real value. The
-    // `* 1e9` stays within IEEE-754 integer-exact range for any per-person
-    // price below ~$9,000,000. Parity + .5-boundary fuzz: form-math.test.ts.
-    const snapped = Math.round(n * 1e9) / 1e9;
+    // Snap IEEE-754 dust BEFORE the integer round, at the width the engine uses
+    // for the same magnitude. See rounding.ts for why.
+    const scale = 10 ** snapDecimalPlaces(n);
+    const snapped = Math.round(n * scale) / scale;
     if (snapped >= 0) return Math.floor(snapped + 0.5);
     return -Math.floor(-snapped + 0.5);
 }
@@ -140,16 +131,21 @@ export interface QuoteFormInputs {
     oddPaxRoomingPolicy?: OddPaxRoomingPolicy;
 }
 
-/**
- * Per-person Uzbekistan NET and partner total, before any final rounding.
- * Returns `{0, 0}` for `pax < 1` (defensive — caller's loops start at 1).
- */
-export function calculatePerPerson(
-    inputs: QuoteFormInputs,
-    pax: number,
-): { uzbekNet: number; partnerTotal: number } {
-    if (pax < 1) return { uzbekNet: 0, partnerTotal: 0 };
+/** Unrounded per-person cost of each line the operator buys directly. */
+export interface OwnCostLines {
+    hotels: number;
+    transport: number;
+    guide: number;
+    entrances: number;
+    additional: number;
+}
 
+/**
+ * The per-person cost lines behind `calculatePerPerson`. Kept as one function
+ * so a displayed cost breakdown can never disagree with the price it explains.
+ * `pax` must be >= 1.
+ */
+export function calculateOwnCostLines(inputs: QuoteFormInputs, pax: number): OwnCostLines {
     // Hotels: TWIN-SHARE FLAT (2026-05-29). Per-pax hotel cost =
     // (pricePerRoom × nights) ÷ 2, flat across all pax counts. SS is
     // NOT added to per-pax — it's shown as a separate informational
@@ -205,6 +201,25 @@ export function calculatePerPerson(
         }
     }
 
+    return {
+        hotels: hotelPerPerson,
+        transport: transportPerPerson,
+        guide: guidePerPerson,
+        entrances: entranceTotal,
+        additional: additionalPerPerson,
+    };
+}
+
+/**
+ * Per-person Uzbekistan NET and partner total, before any final rounding.
+ * Returns `{0, 0}` for `pax < 1` (defensive — caller's loops start at 1).
+ */
+export function calculatePerPerson(
+    inputs: QuoteFormInputs,
+    pax: number,
+): { uzbekNet: number; partnerTotal: number } {
+    if (pax < 1) return { uzbekNet: 0, partnerTotal: 0 };
+
     // Partner quotes (each carries its own margin + tax)
     let partnerTotal = 0;
     for (const p of inputs.partnerQuotes) {
@@ -212,12 +227,9 @@ export function calculatePerPerson(
         partnerTotal += applyMarginAndTax(paxPrice, p.margin, p.tax);
     }
 
+    const own = calculateOwnCostLines(inputs, pax);
     const uzbekNet =
-        hotelPerPerson +
-        transportPerPerson +
-        guidePerPerson +
-        entranceTotal +
-        additionalPerPerson;
+        own.hotels + own.transport + own.guide + own.entrances + own.additional;
 
     return { uzbekNet, partnerTotal };
 }

@@ -43,9 +43,8 @@ export function applyMarginAndTax(
 
 /**
  * Applies margin only (no tax). Margin on selling price.
- * Same `>= 100` guard rationale as applyMarginAndTax above.
+ * Same guards as applyMarginAndTax: negative throws, `>= 100` returns net cost.
  */
 export function applyMargin(netCost: number, marginPercent: number): number {
-    if (marginPercent >= 100) return netCost;
-    return netCost / (1 - marginPercent / 100);
+    return applyMarginAndTax(netCost, marginPercent);
 }

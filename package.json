@@ -1,6 +1,6 @@
 {
   "name": "tour-quote-builder",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Per-person group pricing engine for tour operators — hotels on twin-share, vehicle-tier transport, guide, entrance fees, margin-on-selling-price. Decimal-safe server engine + float-fast form math, guaranteed to agree.",
   "keywords": [
     "tour-operator",
@@ -38,6 +38,7 @@
   "sideEffects": false,
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "prepare": "npm run build",
     "demo": "vite",
     "demo:build": "vite build",
     "test": "vitest run",
@@ -46,7 +47,7 @@
   },
   "dependencies": {
     "decimal.js": "^10.6.0",
-    "zod": "^4.3.4"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@types/react": "^19.2.0",
@@ -55,7 +56,7 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "typescript": "^5.9.0",
-    "vite": "^7.0.0",
-    "vitest": "^4.0.0"
+    "vite": "^7.3.8",
+    "vitest": "^4.1.12"
   }
 }

@@ -22,7 +22,7 @@
  */
 
 import { z } from 'zod';
-import Decimal from 'decimal.js';
+import { Decimal } from './decimal.js';
 import { MAX_PAX } from './vehicle-tier.js';
 import { currencyCode } from './currency.js';
 

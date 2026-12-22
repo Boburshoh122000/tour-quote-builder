@@ -38,6 +38,14 @@ export {
 } from './form-math.js';
 
 export {
+    findPricingGaps,
+    getCostBreakdown,
+    findPriceRises,
+    type PricingGap,
+    type CostBreakdown,
+} from './quote-insights.js';
+
+export {
     ManualQuoteInputsSchema,
     ManualQuoteLineSchema,
     ManualQuoteLineBasisEnum,
