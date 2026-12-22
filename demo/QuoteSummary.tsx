@@ -2,11 +2,8 @@ import { getCostBreakdown } from '../src/quote-insights';
 import { MAX_PAX } from '../src/vehicle-tier';
 import { AmountInput } from './AmountInput';
 import { moneyFormatters } from './format';
-import type { Gap, PriceRow } from './pricing';
+import { getSingleSupplement, type Gap, type PriceRow } from './pricing';
 import { toFormInputs, type QuoteState } from './quote-state';
-
-export const singleSupplementTotal = (quote: QuoteState) =>
-    quote.hotels.reduce((sum, h) => sum + h.singleSupplement * h.nights, 0);
 
 /** The quote for the chosen group: price, what you keep, and what it is made of. */
 export function QuoteSummary({
@@ -27,7 +24,7 @@ export function QuoteSummary({
     const cost = getCostBreakdown(toFormInputs(quote), pax);
     // From the rounded price people actually pay, so it matches the group total.
     const kept = row.total - (cost.net + cost.tax) * pax;
-    const supplement = singleSupplementTotal(quote);
+    const supplement = getSingleSupplement(quote);
 
     const lines: [string, number][] = [
         ['Hotels', cost.hotels],
@@ -94,8 +91,8 @@ export function QuoteSummary({
                             : 'Some group sizes are missing a cost.'}
                     </strong>
                     <ul>
-                        {gaps.map((g) => (
-                            <li key={g.message}>{g.message}</li>
+                        {gaps.map((g, i) => (
+                            <li key={i}>{g.message}</li>
                         ))}
                     </ul>
                 </div>
@@ -137,11 +134,18 @@ export function QuoteSummary({
                     {whole(next.increase)} more.
                 </p>
             )}
-            {supplement > 0 && pax % 2 === 1 && (
+            {cost.hotels > 0 && pax % 2 === 1 && (
                 <p className="advice">
                     {pax === 1 ? 'A solo traveller' : 'An odd group has one person who'} needs a
-                    single room. Charge them the {whole(supplement)} supplement on top. It is not in
-                    this price.
+                    single room.{' '}
+                    {supplement > 0 ? (
+                        <>
+                            Charge them the {whole(supplement)} supplement on top. It is not in this
+                            price.
+                        </>
+                    ) : (
+                        'The single supplement is 0, so you pay for the empty half of the room.'
+                    )}
                 </p>
             )}
         </section>

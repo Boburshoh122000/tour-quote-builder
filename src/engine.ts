@@ -63,8 +63,9 @@ const HotelInputLegacy = z.object({
     // transform below, so it must be validated here too: without these two
     // fields an invalid flat price (negative, NaN, a string) fails the flat
     // branch, passes this one untouched via .passthrough(), and reaches the math.
-    pricePerRoom: z.number().finite().gte(0).optional(),
-    singleSupplement: z.number().finite().gte(0).optional(),
+    // Null counts as missing, because stored JSON has no undefined.
+    pricePerRoom: z.number().finite().gte(0).nullish(),
+    singleSupplement: z.number().finite().gte(0).nullish(),
     prices: z.object({
         STANDARD: HotelPriceTier,
         SUPERIOR: HotelPriceTier,
@@ -78,7 +79,7 @@ const HotelInput = z.union([HotelInputFlat, HotelInputLegacy]); // form attaches
 function isLegacyHotel(
     h: z.infer<typeof HotelInput>,
 ): h is z.infer<typeof HotelInputLegacy> {
-    return h.pricePerRoom === undefined || h.singleSupplement === undefined;
+    return h.pricePerRoom == null || h.singleSupplement == null;
 }
 
 const TransportLegInput = z.object({
@@ -174,7 +175,7 @@ export const QuoteEngineInputsSchema = z.object({
     const normalisedHotels = data.hotels.map((h) => {
         if (!isLegacyHotel(h)) return h;
         const bucket = h.prices[data.hotelCategory];
-        if (h.pricePerRoom !== undefined) {
+        if (h.pricePerRoom != null) {
             return {
                 ...h,
                 pricePerRoom: h.pricePerRoom,

@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { getVehicleKeyForPax } from '../src/vehicle-tier';
 import { moneyFormatters, plural } from './format';
-import type { Gap, PriceRow } from './pricing';
-import { singleSupplementTotal } from './QuoteSummary';
+import { getClientPrices, type Gap, type PriceRow } from './pricing';
 import type { QuoteState } from './quote-state';
 
 const longDate = (iso: string) =>
@@ -31,12 +30,15 @@ export function ClientQuote({
     const [allSizes, setAllSizes] = useState(false);
     const { whole } = moneyFormatters(quote.currency);
     const row = rows[quote.pax - 1];
-    const supplement = singleSupplementTotal(quote);
+    const { prices, supplement } = getClientPrices(quote);
+    const price = prices[quote.pax - 1];
+    const solo = quote.pax === 1;
     const nights = quote.hotels.reduce((sum, h) => sum + h.nights, 0);
     const vehicleKey = getVehicleKeyForPax(quote.pax);
     const unpriced = allSizes ? gaps.length > 0 : row.incomplete;
 
-    // Leave out anything the price does not contain, so the page never promises it.
+    // Leave out transport and guiding the price does not contain. Free sites and
+    // extras stay, because operators do include them, but the toolbar names them.
     const hotels = quote.hotels.filter((h) => h.nights > 0);
     const transport = quote.transportLegs.filter(
         (l) => l[vehicleKey] > 0 && (l.type === 'TRANSFER' || l.days > 0),
@@ -44,6 +46,10 @@ export function ClientQuote({
     const named = (items: { name: string }[]) => items.map((i) => i.name.trim()).filter(Boolean);
     const sites = named(quote.entrances);
     const extras = named(quote.additionalItems);
+    const free = named([
+        ...quote.entrances.filter((e) => !e.pricePerPerson),
+        ...quote.additionalItems.filter((x) => !x.amount),
+    ]);
     const hasGuide = quote.guideDays > 0 && quote.guideDailyRate > 0;
 
     return (
@@ -65,9 +71,12 @@ export function ClientQuote({
                 </button>
                 {unpriced && (
                     <p className="alert" role="alert">
-                        <strong>Do not send this yet.</strong> A transport cost is missing, so the
-                        price is too low. Go back and fill it in.
+                        <strong>Do not send this yet.</strong> A cost is missing, so the price is too
+                        low. Go back and fill it in.
                     </p>
+                )}
+                {free.length > 0 && (
+                    <p className="hint">Listed as included, with no price set: {free.join(', ')}.</p>
                 )}
             </div>
 
@@ -83,16 +92,17 @@ export function ClientQuote({
 
                 <section className="sheet-price">
                     <p>
-                        <strong>{whole(row.final)}</strong> per person
+                        <strong>{whole(price)}</strong> per person
                     </p>
                     <p>
                         For {plural(quote.pax, 'traveller')}
-                        {quote.pax > 1 && <>, {whole(row.total)} for the group</>}
-                        {hotels.length > 0 && <>. Based on two people sharing a room</>}.
-                        {quote.taxPercent > 0 && <> Tax included.</>}
+                        {!solo && <>, {whole(row.total)} for the group</>}
+                        {hotels.length > 0 &&
+                            (solo ? ' in a single room' : '. Based on two people sharing a room')}
+                        .{quote.taxPercent > 0 && <> Tax included.</>}
                     </p>
-                    {supplement > 0 && (
-                        <p>Single room supplement: {whole(supplement)} per person.</p>
+                    {supplement > 0 && !solo && (
+                        <p>For a room alone, add {whole(supplement)} per person.</p>
                     )}
                 </section>
 
@@ -146,10 +156,11 @@ export function ClientQuote({
                             {rows.map((r) => (
                                 <li key={r.pax} className={r.pax === quote.pax ? 'current' : ''}>
                                     <span>{plural(r.pax, 'person', 'people')}</span>
-                                    <span>{whole(r.final)}</span>
+                                    <span>{whole(prices[r.pax - 1])}</span>
                                 </li>
                             ))}
                         </ol>
+                        {supplement > 0 && <p>The price for 1 person includes a single room.</p>}
                     </section>
                 )}
             </article>

@@ -182,7 +182,7 @@ export function App() {
 
             {shared && (
                 <div className="banner" role="status">
-                    <p>You opened a shared quote. It is not saved on this device, and your own is safe.</p>
+                    <p>You opened a shared quote. Your own quote is still saved on this device.</p>
                     <button
                         type="button"
                         onClick={() => {
@@ -192,13 +192,13 @@ export function App() {
                                 quote,
                                 shared: false,
                                 notice: {
-                                    message: 'Kept. It replaced your own quote.',
+                                    message: 'This quote replaced yours.',
                                     undo: own ?? undefined,
                                 },
                             });
                         }}
                     >
-                        Keep this quote
+                        Replace mine with this
                     </button>
                     <button
                         type="button"

@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { getPriceRowsForState } from './pricing';
+import { getClientPrices, getPriceRowsForState } from './pricing';
 import {
     BLANK_QUOTE,
+    MAX_ROWS,
     SAMPLE_QUOTE,
     decodeQuote,
     encodeQuote,
@@ -43,6 +44,13 @@ describe('quote links', () => {
         expect(bad({ hotels: [{ ...SAMPLE_QUOTE.hotels[0], pricePerRoom: -1 }] })).toBeNull();
     });
 
+    it('accepts exactly as many rows as the form lets you add', () => {
+        const entrances = (n: number) =>
+            Array.from({ length: n }, () => ({ name: 'Site', pricePerPerson: 1 }));
+        expect(parseQuote({ ...SAMPLE_QUOTE, entrances: entrances(MAX_ROWS) })).not.toBeNull();
+        expect(parseQuote({ ...SAMPLE_QUOTE, entrances: entrances(MAX_ROWS + 1) })).toBeNull();
+    });
+
     it('gives every row its own id, whatever the link says', () => {
         const row = { ...SAMPLE_QUOTE.hotels[0], id: 1 };
         const quote = parseQuote({ ...SAMPLE_QUOTE, hotels: [row, row, row] })!;
@@ -68,6 +76,20 @@ describe('pricing a quote state', () => {
         expect(check).toBe('match');
     });
 
+    it('marks every group size when a hotel or the guide has no price', () => {
+        const [first, ...others] = SAMPLE_QUOTE.hotels;
+        const { rows, gaps } = getPriceRowsForState({
+            ...SAMPLE_QUOTE,
+            hotels: [{ ...first, pricePerRoom: 0 }, ...others],
+            guideDailyRate: 0,
+        });
+        expect(gaps.map((g) => g.message)).toEqual([
+            '“Tashkent” has no room price, so it adds nothing to the quote.',
+            'The guide has 8 days but no price, so the guide adds nothing to the quote.',
+        ]);
+        expect(rows.every((r) => r.incomplete)).toBe(true);
+    });
+
     it('says which leg is missing which price, and for which group sizes', () => {
         const [route, ...others] = SAMPLE_QUOTE.transportLegs;
         const { rows, gaps } = getPriceRowsForState({
@@ -84,5 +106,24 @@ describe('pricing a quote state', () => {
         expect(rows.filter((r) => r.incomplete).map((r) => r.pax)).toEqual([6, 7, 8, 9, 10]);
         // The step from 10 to 11 is measured from a wrong price, so it is not reported.
         expect(rows.filter((r) => r.increase > 0).map((r) => r.pax)).toEqual([14]);
+    });
+});
+
+describe('what the client pays', () => {
+    it('matches the internal price for a group', () => {
+        const { prices, supplement } = getClientPrices(SAMPLE_QUOTE);
+        expect(prices[7]).toBe(554);
+        expect(supplement).toBe(190);
+    });
+
+    it('adds the single room to the price of a solo traveller', () => {
+        expect(getClientPrices(SAMPLE_QUOTE).prices[0]).toBe(1490 + 190);
+    });
+
+    it('taxes the single supplement like the rest of the price', () => {
+        const { prices, supplement } = getClientPrices({ ...SAMPLE_QUOTE, taxPercent: 12 });
+        expect(supplement).toBe(213); // 190 x 1.12 = 212.8
+        const { rows } = getPriceRowsForState({ ...SAMPLE_QUOTE, taxPercent: 12 });
+        expect(prices[0]).toBe(rows[0].final + 213);
     });
 });

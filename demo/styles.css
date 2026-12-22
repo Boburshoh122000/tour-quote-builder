@@ -197,7 +197,12 @@ button.add {
     justify-self: start;
 }
 
-button.add:hover {
+button.add:disabled {
+    color: var(--muted);
+    cursor: default;
+}
+
+button.add:hover:not(:disabled) {
     background: var(--wash);
 }
 

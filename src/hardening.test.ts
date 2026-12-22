@@ -17,7 +17,7 @@ const buckets = {
 };
 
 describe('hotel rows carrying both the flat and the legacy shape', () => {
-    it.each([-500, Number.NaN, 'abc', null])(
+    it.each([-500, Number.NaN, 'abc'])(
         'rejects an invalid flat price (%s) even when the legacy buckets are valid',
         (pricePerRoom) => {
             const parsed = QuoteEngineInputsSchema.safeParse({
@@ -27,13 +27,19 @@ describe('hotel rows carrying both the flat and the legacy shape', () => {
         },
     );
 
-    it('falls back to the active bucket when the flat price is present but undefined', () => {
+    // Stored JSON writes a missing value as null.
+    it.each([undefined, null])('falls back to the active bucket when flat values are %s', (missing) => {
         const parsed = QuoteEngineInputsSchema.parse({
             hotelCategory: 'SUPERIOR',
-            hotels: [{ nights: 2, pricePerRoom: undefined, prices: buckets }],
+            hotels: [
+                { nights: 2, pricePerRoom: missing, singleSupplement: missing, prices: buckets },
+                { nights: 2, singleSupplement: missing, prices: buckets },
+            ],
         });
-        expect(parsed.hotels[0]).toMatchObject({ pricePerRoom: 70, singleSupplement: 20 });
-        expect(recomputeQuoteResults(parsed, 1)[0].netPerPerson).toBe(70);
+        for (const hotel of parsed.hotels) {
+            expect(hotel).toMatchObject({ pricePerRoom: 70, singleSupplement: 20 });
+        }
+        expect(recomputeQuoteResults(parsed, 1)[0].netPerPerson).toBe(140);
     });
 
     it('keeps a valid flat price and fills only a missing supplement from the bucket', () => {

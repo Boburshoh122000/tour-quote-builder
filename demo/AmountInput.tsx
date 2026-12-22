@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
 import { parseAmount } from './parse-amount';
 
 const grouped = new Intl.NumberFormat('en-US', { maximumFractionDigits: 6 });
@@ -26,7 +27,8 @@ export function AmountInput({
     className?: string;
 }) {
     const [draft, setDraft] = useState<string | null>(null);
-    const invalid = draft !== null && draft.trim() !== '' && parseAmount(draft) === null;
+    const parse = (text: string) => parseAmount(text, { thousands: max >= 1000 });
+    const invalid = draft !== null && draft.trim() !== '' && parse(draft) === null;
 
     return (
         <input
@@ -38,9 +40,17 @@ export function AmountInput({
             aria-invalid={invalid || undefined}
             value={draft ?? grouped.format(value)}
             onFocus={(e) => {
-                setDraft(String(value));
                 const input = e.currentTarget;
-                requestAnimationFrame(() => input.select());
+                const text = String(value);
+                // Swap "150,000" for "150000" before anything can be typed. A later
+                // swap would drop the selection, and new digits would join the old.
+                flushSync(() => setDraft(text));
+                input.select();
+                // A mouse click moves the caret after focus, so select once more,
+                // unless typing has already begun.
+                requestAnimationFrame(() => {
+                    if (input.value === text) input.select();
+                });
             }}
             onBlur={() => setDraft(null)}
             onKeyDown={(e) => {
@@ -52,7 +62,7 @@ export function AmountInput({
             }}
             onChange={(e) => {
                 setDraft(e.target.value);
-                const amount = e.target.value.trim() === '' ? min : parseAmount(e.target.value);
+                const amount = e.target.value.trim() === '' ? min : parse(e.target.value);
                 if (amount === null) return;
                 onChange(Math.min(max, Math.max(min, whole ? Math.floor(amount) : amount)));
             }}

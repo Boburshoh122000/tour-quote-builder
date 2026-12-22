@@ -13,12 +13,14 @@ export const CURRENCIES = ['USD', 'EUR', 'GBP', 'UZS', 'KZT', 'RUB'] as const;
 export const MAX_DAYS = 365;
 export const MAX_PRICE = 1e10;
 export const MAX_MARGIN = 99.99;
+/** Rows per list. The form stops here too, so a saved draft always loads again. */
+export const MAX_ROWS = 100;
 
 const text = z.string().max(200);
 const price = z.number().min(0).max(MAX_PRICE);
 const days = z.number().int().min(0).max(MAX_DAYS);
 const id = z.number().optional();
-const rows = <T extends z.ZodType>(row: T) => z.array(row).max(100);
+const rows = <T extends z.ZodType>(row: T) => z.array(row).max(MAX_ROWS);
 
 const quoteSchema = z.object({
     company: text,

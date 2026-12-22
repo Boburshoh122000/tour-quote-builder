@@ -66,6 +66,24 @@ describe('findPricingGaps', () => {
         ).toEqual([]);
     });
 
+    it('flags a hotel with nights but no price, and one with a price but no nights', () => {
+        const hotels = [
+            { nights: 3, pricePerRoom: 0, singleSupplement: 0 },
+            { nights: 0, pricePerRoom: 70, singleSupplement: 0 },
+            { nights: 2, pricePerRoom: 55, singleSupplement: 0 },
+        ];
+        expect(findPricingGaps(quote({ hotels }))).toEqual([
+            { kind: 'HOTEL_PRICE', index: 0 },
+            { kind: 'HOTEL_NIGHTS', index: 1 },
+        ]);
+    });
+
+    it('flags a guide with days but no rate, or a rate but no days', () => {
+        expect(findPricingGaps(quote({ guideDailyRate: 0 }))).toEqual([{ kind: 'GUIDE_RATE' }]);
+        expect(findPricingGaps(quote({ guideDays: 0 }))).toEqual([{ kind: 'GUIDE_DAYS' }]);
+        expect(findPricingGaps(quote({ guideDays: 0, guideDailyRate: 0 }))).toEqual([]);
+    });
+
     it('groups the pax counts a partner did not price into ranges', () => {
         const prices = Array.from({ length: 10 }, () => 100);
         prices[2] = 0;

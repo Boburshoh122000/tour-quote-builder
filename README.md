@@ -33,8 +33,8 @@ npm install github:boburshoh122000/tour-quote-builder
 
 - **Price by group size.** All 25 prices at once, banded by vehicle. It marks the
   sizes where one more traveller makes everyone pay more.
-- **Missing-cost warnings.** Leave the Sprinter price empty and it tells you that
-  groups of 6–10 are quoted too low, before the client sees it.
+- **Missing-cost warnings.** Leave a hotel, guide or vehicle price empty and it tells
+  you which group sizes are quoted too low, before the client sees it.
 - **Client quote.** A one-page sheet to print or save as PDF, with no net cost or
   margin on it.
 - **Internal link and CSV.** Both carry your costs, so keep them inside the company.
@@ -89,7 +89,7 @@ the current design settled:
   disagree. `parity-fuzz.test.ts` repeats it at USD, UZS and IDR magnitudes. Change
   one side without the other and CI fails.
 - **`quote-insights.ts`** — reads a quote without changing it: `findPricingGaps`
-  lists every cost that silently counts as 0, `getCostBreakdown` shows what a price
+  lists hotels, transport, guide and partner prices that silently count as 0, `getCostBreakdown` shows what a price
   is made of, `findPriceRises` finds the sizes where the price goes up.
 - **`manual-quote.ts`** — the "type the price you actually quoted" path (flat
   per-person price + per-person/per-group extra lines), emitting the same row shape

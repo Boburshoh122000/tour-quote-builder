@@ -17,6 +17,14 @@ import { applyMarginAndTax } from './margin.js';
 import { MAX_PAX, VEHICLES, type VehicleKey } from './vehicle-tier.js';
 
 export type PricingGap =
+    /** A hotel with nights but no room price. */
+    | { kind: 'HOTEL_PRICE'; index: number }
+    /** A priced hotel with 0 nights: its price is multiplied by 0. */
+    | { kind: 'HOTEL_NIGHTS'; index: number }
+    /** Guide days with no daily rate. */
+    | { kind: 'GUIDE_RATE' }
+    /** A guide rate with 0 days. */
+    | { kind: 'GUIDE_DAYS' }
     /** A leg priced for some vehicles but not this one: 0 transport for these group sizes. */
     | {
           kind: 'TRANSPORT_TIER';
@@ -33,14 +41,27 @@ export type PricingGap =
     | { kind: 'PARTNER_PAX'; index: number; minPax: number; maxPax: number };
 
 /**
- * Everything in the quote that silently counts as 0. `index` points into
- * `transportLegs` or `partnerQuotes`. An intentionally free item also shows up
- * here, so treat the result as a prompt to check, not as an error.
+ * Hotels, transport, guide and partner prices that silently count as 0.
+ * `index` points into `hotels`, `transportLegs` or `partnerQuotes`. An
+ * intentionally free item also shows up here, so treat the result as a prompt
+ * to check, not as an error.
+ *
+ * Entrance fees and additional items are left out: free sites and
+ * complimentary extras are routine, and a warning on each would teach people to
+ * ignore the ones that matter.
  */
 export function findPricingGaps(
-    inputs: Pick<QuoteFormInputs, 'transportLegs' | 'partnerQuotes'>,
+    inputs: Pick<
+        QuoteFormInputs,
+        'hotels' | 'transportLegs' | 'guideDays' | 'guideDailyRate' | 'partnerQuotes'
+    >,
 ): PricingGap[] {
     const gaps: PricingGap[] = [];
+
+    inputs.hotels.forEach((hotel, index) => {
+        if (hotel.nights > 0 && !hotel.pricePerRoom) gaps.push({ kind: 'HOTEL_PRICE', index });
+        if (hotel.nights === 0 && hotel.pricePerRoom > 0) gaps.push({ kind: 'HOTEL_NIGHTS', index });
+    });
 
     inputs.transportLegs.forEach((leg, index) => {
         const unpriced = VEHICLES.filter((v) => !leg[v.key]);
@@ -61,6 +82,9 @@ export function findPricingGaps(
             });
         }
     });
+
+    if (inputs.guideDays > 0 && !inputs.guideDailyRate) gaps.push({ kind: 'GUIDE_RATE' });
+    if (inputs.guideDays === 0 && inputs.guideDailyRate > 0) gaps.push({ kind: 'GUIDE_DAYS' });
 
     inputs.partnerQuotes.forEach((partner, index) => {
         let start: number | null = null;

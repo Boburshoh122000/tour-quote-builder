@@ -4,6 +4,7 @@ import { calculateFinal, getNetPerPerson } from '../src/form-math';
 import { QuoteEngineInputsSchema, recomputeQuoteResults } from '../src/engine';
 import { findPriceRises, findPricingGaps } from '../src/quote-insights';
 import { MAX_PAX, getVehicleKeyForPax, getVehicleLabelForKey } from '../src/vehicle-tier';
+import { plural } from './format';
 import { toFormInputs, type QuoteState } from './quote-state';
 
 export type PriceRow = {
@@ -26,34 +27,69 @@ export type Gap = { message: string; minPax: number; maxPax: number };
 /** 'match' when the live price equals the exact Decimal engine at every group size. */
 export type EngineCheck = 'match' | 'mismatch' | 'invalid';
 
+const NOTHING = 'adds nothing to the quote.';
+const quoted = (name: string, fallback: string) => `“${name.trim() || fallback}”`;
+
 function describeGaps(quote: QuoteState): Gap[] {
+    const legName = (index: number) => quoted(quote.transportLegs[index].name, 'Unnamed transport');
+    const hotelName = (index: number) => quoted(quote.hotels[index].name, 'Unnamed hotel');
+    const everyone = (message: string): Gap => ({ message, minPax: 1, maxPax: MAX_PAX });
+
     return findPricingGaps(toFormInputs(quote)).flatMap((gap): Gap[] => {
-        if (gap.kind === 'PARTNER_PAX') return []; // The demo has no partner quotes.
-        const name = `“${quote.transportLegs[gap.index].name.trim() || 'Unnamed transport'}”`;
-        const everyone = { minPax: 1, maxPax: MAX_PAX };
         switch (gap.kind) {
+            case 'HOTEL_PRICE':
+                return [everyone(`${hotelName(gap.index)} has no room price, so it ${NOTHING}`)];
+            case 'HOTEL_NIGHTS':
+                return [everyone(`${hotelName(gap.index)} has 0 nights, so it ${NOTHING}`)];
+            case 'GUIDE_RATE':
+                return [
+                    everyone(
+                        `The guide has ${plural(quote.guideDays, 'day')} but no price, so the guide ${NOTHING}`,
+                    ),
+                ];
+            case 'GUIDE_DAYS':
+                return [everyone(`The guide has a price but 0 days, so the guide ${NOTHING}`)];
             case 'TRANSPORT_LEG':
-                return [{ message: `${name} has no price, so it adds nothing to the quote.`, ...everyone }];
+                return [everyone(`${legName(gap.index)} has no price, so it ${NOTHING}`)];
             case 'TRANSPORT_DAYS':
                 return [
-                    {
-                        message: `${name} is priced per day but has 0 days, so it adds nothing to the quote.`,
-                        ...everyone,
-                    },
+                    everyone(`${legName(gap.index)} is priced per day but has 0 days, so it ${NOTHING}`),
                 ];
             case 'TRANSPORT_TIER': {
                 const { minPax, maxPax } = gap;
                 const vehicle = getVehicleLabelForKey(gap.vehicleKey);
                 return [
                     {
-                        message: `${name} has no ${vehicle} price, so groups of ${minPax}–${maxPax} are quoted without it.`,
+                        message: `${legName(gap.index)} has no ${vehicle} price, so groups of ${minPax}–${maxPax} are quoted without it.`,
                         minPax,
                         maxPax,
                     },
                 ];
             }
+            case 'PARTNER_PAX':
+                return []; // The demo has no partner quotes.
         }
     });
+}
+
+/** What one person pays extra for a room alone: the supplement as typed, plus tax, no margin. */
+export function getSingleSupplement(quote: QuoteState): number {
+    const cost = quote.hotels.reduce((sum, h) => sum + h.singleSupplement * h.nights, 0);
+    return Math.round(cost * (1 + quote.taxPercent / 100));
+}
+
+/**
+ * The per-person price to show a client at each group size. A solo traveller
+ * always has a room alone, so their price includes the supplement.
+ */
+export function getClientPrices(quote: QuoteState): { prices: number[]; supplement: number } {
+    const inputs = toFormInputs(quote);
+    const supplement = getSingleSupplement(quote);
+    const prices = Array.from(
+        { length: MAX_PAX },
+        (_, i) => calculateFinal(inputs, i + 1) + (i === 0 ? supplement : 0),
+    );
+    return { prices, supplement };
 }
 
 export function getPriceRowsForState(quote: QuoteState): {

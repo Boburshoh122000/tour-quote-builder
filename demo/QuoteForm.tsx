@@ -6,6 +6,7 @@ import {
     MAX_DAYS,
     MAX_MARGIN,
     MAX_PRICE,
+    MAX_ROWS,
     type ListKey,
     type QuoteState,
     type Row,
@@ -70,7 +71,12 @@ export function QuoteForm({
         </button>
     );
     const addButton = (list: ListKey, label: string) => (
-        <button type="button" className="add" onClick={() => addRow(list)}>
+        <button
+            type="button"
+            className="add"
+            disabled={quote[list].length >= MAX_ROWS}
+            onClick={() => addRow(list)}
+        >
             {label}
         </button>
     );
@@ -105,7 +111,10 @@ export function QuoteForm({
                             type="date"
                             max="9999-12-31"
                             value={quote.validUntil}
-                            onChange={(e) => set({ validUntil: e.target.value })}
+                            onChange={(e) => {
+                                // A 5-digit year is a typo, and would not load back.
+                                if (e.target.value.length <= 10) set({ validUntil: e.target.value });
+                            }}
                         />
                     </Field>
                 </div>
@@ -149,7 +158,7 @@ export function QuoteForm({
 
             <Section
                 title="Hotels"
-                hint="Double-room price per night, split between two. The single supplement is per night and charged separately, with no margin added."
+                hint="Double-room price per night, split between two. The single supplement is per night and charged separately, with tax but no margin."
             >
                 {quote.hotels.length > 0 && (
                     <div className="hotel-row head" aria-hidden="true">
