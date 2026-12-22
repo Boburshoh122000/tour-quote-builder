@@ -131,16 +131,21 @@ export interface QuoteFormInputs {
     oddPaxRoomingPolicy?: OddPaxRoomingPolicy;
 }
 
-/**
- * Per-person Uzbekistan NET and partner total, before any final rounding.
- * Returns `{0, 0}` for `pax < 1` (defensive — caller's loops start at 1).
- */
-export function calculatePerPerson(
-    inputs: QuoteFormInputs,
-    pax: number,
-): { uzbekNet: number; partnerTotal: number } {
-    if (pax < 1) return { uzbekNet: 0, partnerTotal: 0 };
+/** Unrounded per-person cost of each line the operator buys directly. */
+export interface OwnCostLines {
+    hotels: number;
+    transport: number;
+    guide: number;
+    entrances: number;
+    additional: number;
+}
 
+/**
+ * The per-person cost lines behind `calculatePerPerson`. Kept as one function
+ * so a displayed cost breakdown can never disagree with the price it explains.
+ * `pax` must be >= 1.
+ */
+export function calculateOwnCostLines(inputs: QuoteFormInputs, pax: number): OwnCostLines {
     // Hotels: TWIN-SHARE FLAT (2026-05-29). Per-pax hotel cost =
     // (pricePerRoom × nights) ÷ 2, flat across all pax counts. SS is
     // NOT added to per-pax — it's shown as a separate informational
@@ -196,6 +201,25 @@ export function calculatePerPerson(
         }
     }
 
+    return {
+        hotels: hotelPerPerson,
+        transport: transportPerPerson,
+        guide: guidePerPerson,
+        entrances: entranceTotal,
+        additional: additionalPerPerson,
+    };
+}
+
+/**
+ * Per-person Uzbekistan NET and partner total, before any final rounding.
+ * Returns `{0, 0}` for `pax < 1` (defensive — caller's loops start at 1).
+ */
+export function calculatePerPerson(
+    inputs: QuoteFormInputs,
+    pax: number,
+): { uzbekNet: number; partnerTotal: number } {
+    if (pax < 1) return { uzbekNet: 0, partnerTotal: 0 };
+
     // Partner quotes (each carries its own margin + tax)
     let partnerTotal = 0;
     for (const p of inputs.partnerQuotes) {
@@ -203,12 +227,9 @@ export function calculatePerPerson(
         partnerTotal += applyMarginAndTax(paxPrice, p.margin, p.tax);
     }
 
+    const own = calculateOwnCostLines(inputs, pax);
     const uzbekNet =
-        hotelPerPerson +
-        transportPerPerson +
-        guidePerPerson +
-        entranceTotal +
-        additionalPerPerson;
+        own.hotels + own.transport + own.guide + own.entrances + own.additional;
 
     return { uzbekNet, partnerTotal };
 }
