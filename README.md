@@ -6,7 +6,6 @@ across Central Asia. MIT licensed.
 
 ![MIT license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6)
-[![CI](https://github.com/boburshoh122000/tour-quote-builder/actions/workflows/ci.yml/badge.svg)](https://github.com/boburshoh122000/tour-quote-builder/actions/workflows/ci.yml)
 ![Dependencies](https://img.shields.io/badge/runtime%20deps-decimal.js%20%2B%20zod-blue)
 
 ![The demo: quote form, price by group size, and the cost behind one price](docs/demo-full.png)
