@@ -6,10 +6,10 @@ across Central Asia. MIT licensed.
 
 ![MIT license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6)
-![Tests](https://img.shields.io/badge/tests-107%20passing-2ea44f)
+[![CI](https://github.com/boburshoh122000/tour-quote-builder/actions/workflows/ci.yml/badge.svg)](https://github.com/boburshoh122000/tour-quote-builder/actions/workflows/ci.yml)
 ![Dependencies](https://img.shields.io/badge/runtime%20deps-decimal.js%20%2B%20zod-blue)
 
-![Interactive demo — quote form with live pricing grid](docs/demo-full.png)
+![The demo: quote form, price by group size, and the cost behind one price](docs/demo-full.png)
 
 Give it hotels, transport, a guide, entrance fees and a margin — it gives you the
 per-person price for every group size from 1 to 25, with the right vehicle tier
@@ -20,8 +20,27 @@ git clone https://github.com/boburshoh122000/tour-quote-builder.git
 cd tour-quote-builder
 npm install
 npm run demo    # interactive quote builder at localhost:5173
-npm test        # 107 tests incl. the engine↔form parity sweep
+npm test        # includes the engine↔form parity sweeps
 ```
+
+To use the engine in your own project, install it from GitHub (it is not on npm):
+
+```bash
+npm install github:boburshoh122000/tour-quote-builder
+```
+
+## The demo is a working quote tool
+
+- **Price by group size.** All 25 prices at once, banded by vehicle. It marks the
+  sizes where one more traveller makes everyone pay more.
+- **Missing-cost warnings.** Leave the Sprinter price empty and it tells you that
+  groups of 6–10 are quoted too low, before the client sees it.
+- **Client quote.** A one-page sheet to print or save as PDF, with no net cost or
+  margin on it.
+- **Internal link and CSV.** Both carry your costs, so keep them inside the company.
+- Your quote stays in your browser. There is no server and nothing is uploaded.
+
+![The client quote: selling prices only](docs/demo-client.png)
 
 ## Why this is harder than it looks
 
@@ -31,7 +50,8 @@ the current design settled:
 - **Float drift is a money bug.** Sum a few `cost ÷ pax` terms in IEEE-754 and a
   price that is mathematically exactly `$X.50` arrives as `X.4999…9`. Round it and
   your on-screen price disagrees with the persisted/PDF price by $1 — on about 10%
-  of quotes. The fix is a deliberate two-implementation design (see below), not
+  of quotes. Prices in the millions (any quote in UZS or IDR) need extra care: a
+  correction tuned for dollars stops working there. The fix is a deliberate two-implementation design (see below), not
   "just use Decimal everywhere" (you don't want a Decimal lib re-running in the
   browser on every keystroke).
 - **The odd-pax hotel saw.** Price rooms as `ceil(pax / 2)` and a group of 5 pays
@@ -53,7 +73,7 @@ the current design settled:
       ┌──────────────────────────┐          ┌──────────────────────────┐
       │  form-math.ts            │          │  engine.ts               │
       │  plain JS numbers, fast  │  ═════   │  decimal.js + zod, exact │
-      │  9-dp snap + HALF_UP     │  parity  │  9-dp snap + HALF_UP     │
+      │  shared snap + HALF_UP   │  parity  │  shared snap + HALF_UP   │
       └──────────────────────────┘          └──────────────────────────┘
 ```
 
@@ -66,14 +86,18 @@ the current design settled:
 - **The parity sweep** (`form-math.test.ts`) asserts both implementations produce
   byte-identical rounded output for every pax 1–25 across every regression fixture,
   plus a fuzz suite on the `.5` rounding boundary where float and Decimal naturally
-  disagree. Change one side without the other and CI fails.
+  disagree. `parity-fuzz.test.ts` repeats it at USD, UZS and IDR magnitudes. Change
+  one side without the other and CI fails.
+- **`quote-insights.ts`** — reads a quote without changing it: `findPricingGaps`
+  lists every cost that silently counts as 0, `getCostBreakdown` shows what a price
+  is made of, `findPriceRises` finds the sizes where the price goes up.
 - **`manual-quote.ts`** — the "type the price you actually quoted" path (flat
   per-person price + per-person/per-group extra lines), emitting the same row shape
   so downstream code doesn't care which engine produced a quote.
 - **`vehicle-tier.ts` / `margin.ts` / `currency.ts`** — shared primitives: the
   pax→vehicle ladder, margin-on-selling-price helpers, ISO currency-code schema.
 
-![Pricing grid with live decimal-engine parity badge](docs/demo-grid.png)
+![Price by group size, with the vehicle bands and price jumps](docs/demo-grid.png)
 
 ## Usage
 
@@ -113,6 +137,16 @@ const final = calculateFinal(formInputs, 8); // per-person FINAL at 8 pax
 const net = getNetPerPerson(formInputs, 8);  // per-person cost basis
 ```
 
+Check a quote before it goes out:
+
+```ts
+import { findPricingGaps } from 'tour-quote-builder';
+
+findPricingGaps(formInputs);
+// [{ kind: 'TRANSPORT_TIER', index: 0, vehicleKey: 'minibus', minPax: 6, maxPax: 10 }]
+// → leg 0 has no price for the 6–10 pax vehicle, so those groups are under-quoted
+```
+
 Manual quote (operator types the price, extras added on top):
 
 ```ts
@@ -134,8 +168,10 @@ const rows = computeManualQuoteTotals(manual, 12);
 
 - **Round once, at the boundary.** All accumulation is unrounded; a single
   `ROUND_HALF_UP` to whole units happens at the display/persistence boundary. Both
-  implementations first snap to 9 decimal places to shave IEEE-754/division dust off
-  the `.5` boundary — the reason the parity sweep can demand byte-identical output.
+  implementations first apply the same snap (`rounding.ts`) to shave
+  IEEE-754/division dust off the `.5` boundary — the reason the parity sweep can
+  demand byte-identical output. The snap keeps 14 significant digits, at most 9
+  decimals.
 - **Storage keys are forever.** Vehicle tier keys (`sedan`, `minibus`, …) are
   persisted in every saved quote. When the business renamed the vehicles, the labels
   changed and the keys didn't — there's a documented key↔label mismatch instead of a
@@ -146,7 +182,8 @@ const rows = computeManualQuoteTotals(manual, 12);
 - **Guardrails over conventions.** `margin ≥ 100` is rejected at the schema (the
   formula divides by `1 − margin/100`); negative margins throw instead of silently
   discounting; `paxRange` above the tier table clamps loudly rather than
-  under-quoting transport silently.
+  under-quoting transport silently. The engine uses its own Decimal
+  constructor, so a host app that calls `Decimal.set()` cannot change a price.
 
 ## About TourTracker
 
